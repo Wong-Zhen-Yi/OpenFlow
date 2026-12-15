@@ -1,9 +1,7 @@
 //! Typing a transcript as physical keys (for Chrome Remote Desktop), ported from the Python TextTyper tests.
 //! Key mapping uses the real US keyboard layout.
 
-use whisper_flow::typing::{
-    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KeyEvent, Keys, Stop, Typer, TypingTarget, Win32Keyboard,
-};
+use openflow::typing::{KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KeyEvent, Keys, Stop, Typer, TypingTarget, Win32Keyboard};
 
 /// The target window, with switches for the conditions that must stop typing.
 #[derive(Default)]

@@ -1,7 +1,7 @@
 [project]
-name = "local-dictation"
+name = "openflow"
 version = "2.0.0"
-description = "Whisper transcription worker and offline fallback for Whisper flow"
+description = "Whisper transcription worker and offline fallback for OpenFlow"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "faster-whisper==1.2.1",

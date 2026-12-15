@@ -54,7 +54,7 @@ fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
 
 impl Overlay {
     pub fn new() -> Overlay {
-        let class = wide("WhisperFlowIndicator");
+        let class = wide("OpenFlowIndicator");
         // SAFETY: the class name outlives registration; the window procedure is a plain function.
         let window = unsafe {
             let info = WNDCLASSEXW {

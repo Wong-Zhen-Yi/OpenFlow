@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, SupportedStreamConfig};
 
-use whisper_flow::recordings::{PendingRecording, WavWriter};
+use openflow::recordings::{PendingRecording, WavWriter};
 
 /// A finished capture: the WAV file and its length.
 /// What the Transcribe page asked to record, plus the hooks for live text.
@@ -348,10 +348,7 @@ fn record_session(run: SessionRun) -> Result<Recorded, String> {
             continue;
         }
         if let Some(Err(error)) = boot {
-            whisper_flow::log::warn(&format!(
-                "{} was skipped: {error}",
-                source_label(plan[index].kind, &plan[index].name)
-            ));
+            openflow::log::warn(&format!("{} was skipped: {error}", source_label(plan[index].kind, &plan[index].name)));
         }
     }
     let required_error = plan.iter().enumerate().find_map(|(index, source)| {
@@ -402,12 +399,12 @@ fn record_session(run: SessionRun) -> Result<Recorded, String> {
             return Err(error);
         }
     };
-    let mixed = whisper_flow::recordings::mix_mono(&wavs, &directory, stem)
+    let mixed = openflow::recordings::mix_mono(&wavs, &directory, stem)
         .map_err(|error| format!("The recording could not be saved: {error}"))?;
     for item in captured {
         drop(PendingRecording::new(item.path));
     }
-    let seconds = whisper_flow::recordings::read(&mixed).map(|info| info.seconds()).unwrap_or(0.0);
+    let seconds = openflow::recordings::read(&mixed).map(|info| info.seconds()).unwrap_or(0.0);
     Ok(Recorded { audio: PendingRecording::new(mixed), seconds, text })
 }
 
@@ -430,7 +427,7 @@ fn side_to_keep(captured: &[Captured], kind: SourceKind, auto: bool) -> Result<V
     let mut chosen = Vec::new();
     if auto {
         let paths: Vec<PathBuf> = group.iter().map(|item| item.path.clone()).collect();
-        let index = whisper_flow::recordings::clearest(&paths)
+        let index = openflow::recordings::clearest(&paths)
             .map_err(|error| format!("The clearest source could not be chosen: {error}"))?;
         if let Some(path) = paths.get(index) {
             chosen.push(path.clone());
@@ -592,7 +589,7 @@ fn capture_device(job: CaptureJob<'_>, on_started: impl FnOnce(Result<(), String
     level.store(0, Ordering::Relaxed);
     if let Err(error) = outcome {
         if keep_partial && writer.frames() > 0 {
-            whisper_flow::log::warn(&format!("{label} stopped early: {error}"));
+            openflow::log::warn(&format!("{label} stopped early: {error}"));
             let frames = writer.frames();
             let seconds = writer.seconds();
             let path = writer.finish().map_err(|error| format!("The recording could not be saved: {error}"))?;
@@ -707,12 +704,12 @@ fn transcribe_slice(
         } else {
             source.tmp.clone()
         };
-        spans.push(whisper_flow::recordings::AudioSpan { path, rate, start, end });
+        spans.push(openflow::recordings::AudioSpan { path, rate, start, end });
     }
     if spans.is_empty() {
         return None;
     }
-    let wav = whisper_flow::recordings::mix_spans(&spans, directory, &format!("{stem}-live-{slice}")).ok()?;
+    let wav = openflow::recordings::mix_spans(&spans, directory, &format!("{stem}-live-{slice}")).ok()?;
     let text = transcribe(&wav);
     let _ = std::fs::remove_file(wav);
     Some(text)

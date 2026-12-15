@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use whisper_flow::engine::{
+use openflow::engine::{
     Command, Engine, Error, Frame, Output, Progress, RunError, Runner, Setup, frame, longform_request,
     longform_wav_request, parse_frame, parse_reply, prepare, request, worker_command,
 };
-use whisper_flow::settings::Settings;
+use openflow::settings::Settings;
 
 /// Records each command and answers from a script.
 struct Script {
@@ -46,7 +46,7 @@ fn repo() -> (tempfile::TempDir, Setup) {
     fs::create_dir_all(repo.join(".venv/Scripts")).unwrap();
     fs::write(repo.join(".venv/Scripts/python.exe"), b"").unwrap();
     fs::write(repo.join("uv.lock"), b"lock v1").unwrap();
-    fs::write(repo.join(".venv/.local-dictation-ready"), b"lock v1").unwrap();
+    fs::write(repo.join(".venv/.openflow-ready"), b"lock v1").unwrap();
     let setup = Setup { repo, uv: Some(PathBuf::from("uv.exe")), nvidia: false };
     (dir, setup)
 }
@@ -137,13 +137,22 @@ fn worker_runs_the_stdio_mode_with_the_chosen_model_from_the_repository() {
     let (_dir, setup) = repo();
     let settings = Settings { model: "base".into(), device: "cpu".into(), ..Settings::default() };
     let command = worker_command(&setup.repo.join(".venv/Scripts/python.exe"), &setup.repo, &settings);
-    assert_eq!(command.args, ["-m", "local_dictation.worker", "--stdio", "base", "cpu"]);
+    assert_eq!(command.args, ["-m", "openflow.worker", "--stdio", "base", "cpu"]);
     assert_eq!(command.cwd.as_deref(), Some(setup.repo.as_path()));
 }
 
 #[test]
 fn a_ready_environment_needs_no_setup() {
     let (_dir, setup) = repo();
+    let script = Script::new(vec![]);
+    assert_eq!(prepare(&setup, &script, &AtomicBool::new(false)).unwrap(), setup.repo.join(".venv/Scripts/python.exe"));
+    assert!(script.calls.borrow().is_empty());
+}
+
+#[test]
+fn a_previous_ready_marker_still_counts() {
+    let (_dir, setup) = repo();
+    fs::rename(setup.repo.join(".venv/.openflow-ready"), setup.repo.join(".venv/.local-dictation-ready")).unwrap();
     let script = Script::new(vec![]);
     assert_eq!(prepare(&setup, &script, &AtomicBool::new(false)).unwrap(), setup.repo.join(".venv/Scripts/python.exe"));
     assert!(script.calls.borrow().is_empty());
@@ -157,13 +166,13 @@ fn a_stale_environment_is_synced_and_marked_ready() {
     let script = Script::new(vec![ok()]);
     prepare(&setup, &script, &AtomicBool::new(false)).unwrap();
     assert_eq!(script.calls.borrow()[0].to_string(), "uv.exe sync --locked --extra nvidia");
-    assert_eq!(fs::read(setup.repo.join(".venv/.local-dictation-ready")).unwrap(), b"lock v2");
+    assert_eq!(fs::read(setup.repo.join(".venv/.openflow-ready")).unwrap(), b"lock v2");
 }
 
 #[test]
 fn missing_uv_with_no_environment_explains_the_setup() {
     let (_dir, setup) = repo();
-    fs::remove_file(setup.repo.join(".venv/.local-dictation-ready")).unwrap();
+    fs::remove_file(setup.repo.join(".venv/.openflow-ready")).unwrap();
     let setup = Setup { uv: None, ..setup };
     let Err(Error::Failed(message)) = prepare(&setup, &Script::new(vec![]), &AtomicBool::new(false)) else {
         panic!("expected a failure")
@@ -268,7 +277,7 @@ fn engine_stops_its_process_on_cancel_and_timeout() {
 
 #[test]
 fn process_runner_feeds_stdin_captures_output_and_stops_slow_programs() {
-    use whisper_flow::engine::ProcessRunner;
+    use openflow::engine::ProcessRunner;
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("in.txt");
     fs::write(&input, "fed through stdin\r\n").unwrap();
