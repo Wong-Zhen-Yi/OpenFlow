@@ -1,7 +1,7 @@
 use std::fs;
 
-use whisper_flow::history::History;
-use whisper_flow::recordings::PendingRecording;
+use openflow::history::History;
+use openflow::recordings::PendingRecording;
 
 fn store() -> (tempfile::TempDir, History) {
     let dir = tempfile::tempdir().unwrap();

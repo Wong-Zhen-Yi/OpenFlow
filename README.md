@@ -1,18 +1,18 @@
-# Local Dictation
+# OpenFlow
 
-Local Dictation (the app is called Whisper flow) is a Windows voice-typing app powered by Whisper. Everything runs on this PC. After the one-time model download it works offline, and it has no account, subscription, API key or usage quota.
+OpenFlow is a Windows voice-typing app powered by Whisper. Everything runs on this PC. After the one-time model download it works offline, and it has no account, subscription, API key or usage quota.
 
 ## Start
 
-Double-click **Start Local Dictation.cmd** in the repository folder, or type **flow** in a terminal. On a new PC it builds **Whisper flow.exe** with [Rust](https://rustup.rs) and installs Python with the locked Whisper dependencies through [uv](https://docs.astral.sh/uv/getting-started/installation/). NVIDIA acceleration is installed when `nvidia-smi.exe` is available. After that you can open **Whisper flow.exe** directly, or type **flow** again. If Whisper flow is already running, **flow** brings its window forward and returns the prompt. Windows x64 and the Microsoft Edge WebView2 Runtime, which ships with Windows 11, are required.
+Double-click **Start OpenFlow.cmd** in the repository folder, or type **openflow** in a terminal. On a new PC it builds **OpenFlow.exe** with [Rust](https://rustup.rs) and installs Python with the locked Whisper dependencies through [uv](https://docs.astral.sh/uv/getting-started/installation/). NVIDIA acceleration is installed when `nvidia-smi.exe` is available. After that you can open **OpenFlow.exe** directly, or type **openflow** again. If OpenFlow is already running, **openflow** brings its window forward and returns the prompt. Windows x64 and the Microsoft Edge WebView2 Runtime, which ships with Windows 11, are required.
 
 1. Click into the text field where you want to type.
 2. Hold **Mouse 4** (the first side button, usually Back) or **Ctrl + Windows** to speak, then release to transcribe. For hands-free dictation, press **Ctrl + F8** to start and again to finish. Press **Esc** to cancel.
 3. If you switch windows before the transcript is ready, press **Ctrl + V** where you want it. Some apps, including apps running as administrator, need a manual paste.
 
-Whisper flow lives in the system tray. Closing its window keeps the shortcuts working. Open the window again from the tray icon or by opening the exe again. To stop the app, choose **Quit** from the tray menu.
+OpenFlow lives in the system tray. Closing its window keeps the shortcuts working. Open the window again from the tray icon or by opening the exe again. To stop the app, choose **Quit** from the tray menu.
 
-While it runs, Local Dictation reserves Mouse 4, including from the tray. Choosing a keyboard shortcut in Settings gives Mouse 4 back its usual Back action.
+While it runs, OpenFlow reserves Mouse 4, including from the tray. Choosing a keyboard shortcut in Settings gives Mouse 4 back its usual Back action.
 
 ## How it stays light
 
@@ -31,7 +31,7 @@ While it runs, Local Dictation reserves Mouse 4, including from the tray. Choosi
 
 ## Local storage
 
-Models, settings, logs and optional transcript history live under `%LOCALAPPDATA%\Local Dictation`. Each recording is saved as a WAV file in its `recordings` folder so you can use **Transcribe** from History. Meeting recordings are kept the same way, including ones you have not transcribed yet. Imported files are normalized to that WAV format. A recording is deleted after 30 days, when its history entry is deleted, or when history is cleared. Dictation has no time limit; it is limited only by free disk space.
+Models, settings, logs and optional transcript history live under `%LOCALAPPDATA%\OpenFlow`. The first launch moves an existing `%LOCALAPPDATA%\Local Dictation` folder to that path. Each recording is saved as a WAV file in its `recordings` folder so you can use **Transcribe** from History. Meeting recordings are kept the same way, including ones you have not transcribed yet. Imported files are normalized to that WAV format. A recording is deleted after 30 days, when its history entry is deleted, or when history is cleared. Dictation has no time limit; it is limited only by free disk space.
 
 The latest transcript stays on the Windows clipboard so you can paste it by hand. Automatic insertion also uses the clipboard, unless keyboard typing is on. Clipboard entries are marked so they stay out of Windows clipboard history and cloud sync. Text you paste into other apps follows those apps' rules. Turn off **Save new transcripts in local history** to stop saving new entries. **Clear history** erases the ones already saved.
 
@@ -40,6 +40,6 @@ The latest transcript stays on the Windows clipboard so you can paste it by hand
 - `cargo test --manifest-path app/Cargo.toml` runs the tests for settings and history storage, recordings, the Whisper engine protocol and keyboard typing.
 - `cargo clippy --manifest-path app/Cargo.toml --all-targets` lints the app.
 - `build_exe.cmd` builds the release exe, copies it to the repository root and restarts a running session (unless it is in the middle of a dictation).
-- `uv run --locked python -m compileall -q local_dictation` checks the Python syntax.
+- `uv run --locked python -m compileall -q openflow` checks the Python syntax.
 
-The app is in `app/`: native Win32 for the tray, hotkeys, recording and indicator, and `app/ui/index.html` for the window. `local_dictation/` holds the Python side of Whisper, built on [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
+The app is in `app/`: native Win32 for the tray, hotkeys, recording and indicator, and `app/ui/index.html` for the window. `openflow/` holds the Python side of Whisper, built on [faster-whisper](https://github.com/SYSTRAN/faster-whisper).

@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::win;
-use whisper_flow::settings::{CTRL_WINDOWS, MOUSE4};
+use openflow::settings::{CTRL_WINDOWS, MOUSE4};
 
 /// The keyboard chords offered in Settings, with their key and modifier.
 pub const CHORDS: [(&str, u32, u32); 6] = [

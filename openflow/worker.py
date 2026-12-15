@@ -29,19 +29,29 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-LOG = logging.getLogger("local_dictation.worker")
+LOG = logging.getLogger("openflow.worker")
 MAX_PAYLOAD = 1 << 30
 DEFAULTS = {"model": "small", "device": "auto", "vocabulary": "", "clean_fillers": True, "spoken_breaks": False,
             "noise_reduction": True, "auto_gain": True, "mode": "dictation"}
 
 
 def cache_dir():
+    """Model cache beside the app's other data. An existing folder from the previous name is renamed once."""
     if sys.platform == "win32":
-        # The same model cache the Windows app has always used, so no model downloads twice.
-        base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
-        return Path(base) / "Local Dictation" / "models"
-    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(base) / "local-dictation" / "models"
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        current_name, previous_name = "OpenFlow", "Local Dictation"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        current_name, previous_name = "openflow", "local-dictation"
+    current = base / current_name
+    previous = base / previous_name
+    if not current.exists() and previous.is_dir():
+        try:
+            previous.rename(current)
+        except OSError:
+            if not current.exists():
+                current = previous
+    return current / "models"
 
 
 def open_wav(stream):
@@ -181,7 +191,7 @@ def main():
         elif len(sys.argv) == 4 and sys.argv[1] == "--stdio":
             serve_stdio(sys.argv[2], sys.argv[3])
         else:
-            raise ValueError("Usage: python -m local_dictation.worker --once | --stdio MODEL DEVICE")
+            raise ValueError("Usage: python -m openflow.worker --once | --stdio MODEL DEVICE")
     except Exception as error:
         print(f"Dictation worker: {error}", file=sys.stderr)
         sys.exit(1)

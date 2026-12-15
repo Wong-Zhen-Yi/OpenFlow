@@ -1,8 +1,8 @@
-//! Whisper flow for Windows: a tray app that records dictation, has Whisper transcribe it on this PC, and
+//! OpenFlow for Windows: a tray app that records dictation, has Whisper transcribe it on this PC, and
 //! types or pastes the text where you were. Whisper's Python process only runs around dictations.
 //!
-//! `whisper-flow.exe` starts the app (`--tray` starts it without opening the window).
-//! `whisper-flow.exe --quit` closes a running session: exit code 0 when none was running, 2 when it
+//! `openflow.exe` starts the app (`--tray` starts it without opening the window).
+//! `openflow.exe --quit` closes a running session: exit code 0 when none was running, 2 when it
 //! closed, 1 when it is busy with a dictation.
 
 #![windows_subsystem = "windows"]
@@ -42,7 +42,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::app::{App, Event};
 use crate::win::wide;
 
-const MAIN_CLASS: &str = "WhisperFlowMain";
+const MAIN_CLASS: &str = "OpenFlowMain";
+/// Window class from before the rename, so `--quit` can replace a session that is still running.
+const PREVIOUS_MAIN_CLASS: &str = "WhisperFlowMain";
 const WM_EVENT: u32 = WM_APP + 1;
 const WM_TRAY: u32 = WM_APP + 2;
 const WM_SHOW: u32 = WM_APP + 3;
@@ -108,7 +110,7 @@ fn main() {
         std::process::exit(status);
     }
     let class = wide(MAIN_CLASS);
-    let mutex_name = wide("Local\\WhisperFlow-Session");
+    let mutex_name = wide("Local\\OpenFlow-Session");
     // SAFETY: plain Win32 calls; the mutex handle stays open for the life of the process.
     unsafe {
         CreateMutexW(null(), 0, mutex_name.as_ptr());
@@ -119,25 +121,26 @@ fn main() {
             }
             return;
         }
-        let id = wide("LocalDictation.Windows");
+        let id = wide("OpenFlow.Windows");
         SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
         // WebView2 needs a single-threaded COM apartment on the UI thread.
         CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
     }
 
-    let Some(data) = std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("Local Dictation")) else {
-        win::error_box("Couldn’t start Whisper flow: LOCALAPPDATA is not set.");
+    let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
+        win::error_box("Couldn’t start OpenFlow: LOCALAPPDATA is not set.");
         return;
     };
+    let data = openflow::settings::data_dir(&base);
     if let Err(error) = std::fs::create_dir_all(&data) {
-        win::error_box(&format!("Couldn’t start Whisper flow.\n\n{error}"));
+        win::error_box(&format!("Couldn’t start OpenFlow.\n\n{error}"));
         return;
     }
-    whisper_flow::log::init(data.join("application.log"));
-    std::panic::set_hook(Box::new(|info| whisper_flow::log::error(&format!("Crashed: {info}"))));
+    openflow::log::init(data.join("application.log"));
+    std::panic::set_hook(Box::new(|info| openflow::log::error(&format!("Crashed: {info}"))));
     if quit_python_session() == 1 {
         win::error_box(
-            "The previous Whisper flow session is busy or could not close. Finish the dictation or quit it, then try again.",
+            "The previous OpenFlow session is busy or could not close. Finish the dictation or quit it, then try again.",
         );
         return;
     }
@@ -145,7 +148,7 @@ fn main() {
 
     let main = create_main_window(&class);
     if main.is_null() {
-        win::error_box("Couldn’t start Whisper flow: the main window could not be created.");
+        win::error_box("Couldn’t start OpenFlow: the main window could not be created.");
         return;
     }
     MAIN.store(main as isize, Ordering::SeqCst);
@@ -184,7 +187,7 @@ fn create_main_window(class: &[u16]) -> HWND {
             ..std::mem::zeroed()
         };
         RegisterClassExW(&info);
-        let title = wide("Whisper flow");
+        let title = wide("OpenFlow");
         CreateWindowExW(
             0,
             class.as_ptr(),
@@ -202,13 +205,13 @@ fn create_main_window(class: &[u16]) -> HWND {
     }
 }
 
-/// The repository holding Whisper's Python side (`local_dictation/worker.py` and `uv.lock`): the exe's
-/// folder or one above it, so both `Whisper flow.exe` in the repo root and a cargo build find it.
+/// The repository holding Whisper's Python side (`openflow/worker.py` and `uv.lock`): the exe's
+/// folder or one above it, so both `OpenFlow.exe` in the repo root and a cargo build find it.
 fn find_repo() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     let mut directory = exe.parent();
     while let Some(candidate) = directory {
-        if candidate.join("local_dictation").join("worker.py").is_file() && candidate.join("uv.lock").is_file() {
+        if candidate.join("openflow").join("worker.py").is_file() && candidate.join("uv.lock").is_file() {
             return candidate.to_path_buf();
         }
         directory = candidate.parent();
@@ -249,9 +252,9 @@ fn run_deferred(actions: Vec<Deferred>) {
                 match opened {
                     Ok(()) => {}
                     Err(error) => {
-                        whisper_flow::log::error(&error);
+                        openflow::log::error(&error);
                         win::error_box(&format!(
-                            "{error}\n\nInstall the Microsoft Edge WebView2 Runtime, then open Whisper flow again. Shortcuts keep working from the tray."
+                            "{error}\n\nInstall the Microsoft Edge WebView2 Runtime, then open OpenFlow again. Shortcuts keep working from the tray."
                         ));
                     }
                 }
@@ -416,7 +419,7 @@ fn tray_menu(window: HWND) {
     let has_latest = with_app(|app| !app.latest().is_empty()).unwrap_or(false);
     let can_unload = with_app(|app| app.can_unload()).unwrap_or(false);
     let (open, copy, unload, quit) =
-        (wide("Open Whisper flow"), wide("Copy latest transcript"), wide("Unload Whisper model"), wide("Quit"));
+        (wide("Show OpenFlow"), wide("Copy latest transcript"), wide("Unload Whisper model"), wide("Quit"));
     // SAFETY: the menu is created, shown and destroyed here; strings outlive the calls.
     let choice = unsafe {
         let menu = CreatePopupMenu();
@@ -453,7 +456,17 @@ fn tray_menu(window: HWND) {
 
 /// `--quit`: close the running session so `build_exe.cmd` can replace the exe.
 fn quit_running_session() -> i32 {
-    let class = wide(MAIN_CLASS);
+    for class_name in [MAIN_CLASS, PREVIOUS_MAIN_CLASS] {
+        let status = quit_window(class_name);
+        if status != 0 {
+            return status;
+        }
+    }
+    0
+}
+
+fn quit_window(class_name: &str) -> i32 {
+    let class = wide(class_name);
     // SAFETY: plain Win32 calls with checked handles.
     unsafe {
         let running = FindWindowW(class.as_ptr(), null());

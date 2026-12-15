@@ -1,5 +1,5 @@
 #define RT_MANIFEST 24
-1 ICON "assets/whisper_flow.ico"
+1 ICON "assets/openflow.ico"
 1 RT_MANIFEST "assets/app.manifest"
 
 1 VERSIONINFO
@@ -13,7 +13,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileVersion", "2.0.0.0"
-            VALUE "OriginalFilename", "whisper-flow.exe"
+            VALUE "OriginalFilename", "openflow.exe"
         END
     END
     BLOCK "VarFileInfo"

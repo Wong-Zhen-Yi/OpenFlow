@@ -13,11 +13,11 @@ use serde_json::{Map, Value, json};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
-use whisper_flow::engine::{self, Engine, ProcessRunner, Progress, Setup, Transcription};
-use whisper_flow::history::{History, Transcript};
-use whisper_flow::recordings::{self, PendingRecording, RETENTION_DAYS};
-use whisper_flow::settings::{self, CTRL_WINDOWS, MODELS, MOUSE4, Settings};
-use whisper_flow::typing::{Keys, Stop, Typer, TypingTarget, Win32Keyboard, send_batch, send_input};
+use openflow::engine::{self, Engine, ProcessRunner, Progress, Setup, Transcription};
+use openflow::history::{History, Transcript};
+use openflow::recordings::{self, PendingRecording, RETENTION_DAYS};
+use openflow::settings::{self, CTRL_WINDOWS, MODELS, MOUSE4, Settings};
+use openflow::typing::{Keys, Stop, Typer, TypingTarget, Win32Keyboard, send_batch, send_input};
 
 use crate::audio::{self, Capture, Recorded};
 use crate::hotkeys::{Action, CHORDS, Hotkeys};
@@ -139,7 +139,7 @@ impl TypingTarget for Window {
     fn layout_unchanged(&self) -> bool {
         win::layout_of(self.0.window) == self.1.0 && win::caps_lock() == self.2
     }
-    fn send(&mut self, events: &[whisper_flow::typing::KeyEvent]) -> usize {
+    fn send(&mut self, events: &[openflow::typing::KeyEvent]) -> usize {
         send_input(events)
     }
 }
@@ -258,7 +258,7 @@ impl App {
                 format!("Live · {tail}")
             }
         } else {
-            format!("Whisper flow · {}", self.texts().0)
+            format!("OpenFlow · {}", self.texts().0)
         }
     }
 
@@ -364,7 +364,7 @@ impl App {
             {
                 let launch = engine::worker_command(&python, &repo, &settings);
                 if let Err(error) = engine.start(&launch) {
-                    whisper_flow::log::warn(&format!("Whisper could not start ahead of the transcription: {error}"));
+                    openflow::log::warn(&format!("Whisper could not start ahead of the transcription: {error}"));
                 }
             }
             post_event(Event::Usage);
@@ -418,7 +418,7 @@ impl App {
                 Ok(transcription) => transcription.text,
                 Err(engine::Error::Canceled) => String::new(),
                 Err(error) => {
-                    whisper_flow::log::warn(&format!("Live transcription failed: {error}"));
+                    openflow::log::warn(&format!("Live transcription failed: {error}"));
                     String::new()
                 }
             }
@@ -546,7 +546,7 @@ impl App {
         }
         let recorded = match result {
             Err(error) => {
-                whisper_flow::log::error(&format!("Microphone capture failed: {error}"));
+                openflow::log::error(&format!("Microphone capture failed: {error}"));
                 return self.finish(&error, true, "");
             }
             Ok(recorded) => recorded,
@@ -582,7 +582,7 @@ impl App {
             let id = match history.add_session(&text, recorded.audio) {
                 Ok(id) => Some(id),
                 Err(error) => {
-                    whisper_flow::log::error(&format!("Could not save the session recording: {error}"));
+                    openflow::log::error(&format!("Could not save the session recording: {error}"));
                     None
                 }
             };
@@ -667,7 +667,7 @@ impl App {
             Ok(transcription) => transcription,
             Err(engine::Error::Canceled) => return self.finish(canceled, false, ""),
             Err(engine::Error::Failed(reason)) => {
-                whisper_flow::log::error(&format!("{label} failed: {reason}"));
+                openflow::log::error(&format!("{label} failed: {reason}"));
                 let notice = if again || session || longform { "" } else { "Transcription failed" };
                 return self.finish(&format!("{label} failed. {reason}"), true, notice);
             }
@@ -798,7 +798,7 @@ impl App {
                 "",
             );
         } else {
-            whisper_flow::log::error("Could not save long-form transcript history.");
+            openflow::log::error("Could not save long-form transcript history.");
             self.finish("Transcribed, but the audio and history entry could not be saved.", true, "");
         }
     }
@@ -1452,7 +1452,7 @@ impl App {
                 if saved {
                     self.send_history();
                 } else {
-                    whisper_flow::log::error("Could not save transcript history.");
+                    openflow::log::error("Could not save transcript history.");
                 }
                 self.delivery_finished(copied, inserted, typing_error, saved);
             }

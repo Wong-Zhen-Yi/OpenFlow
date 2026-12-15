@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::time::{Duration, SystemTime};
 
-use whisper_flow::recordings::{RETENTION, WavWriter, clarity, clearest, mix_mono, mix_spans, purge, read};
+use openflow::recordings::{RETENTION, WavWriter, clarity, clearest, mix_mono, mix_spans, purge, read};
 
 #[test]
 fn finished_recording_is_a_canonical_16_bit_mono_wav() {
@@ -122,7 +122,7 @@ fn a_span_keeps_only_the_requested_frames() {
     let dir = tempfile::tempdir().unwrap();
     let source = write_pattern(dir.path(), "source", &[1, 2, 3, 4]);
     let mixed = mix_spans(
-        &[whisper_flow::recordings::AudioSpan { path: source, rate: 16_000, start: 2, end: 4 }],
+        &[openflow::recordings::AudioSpan { path: source, rate: 16_000, start: 2, end: 4 }],
         dir.path(),
         "clip",
     )

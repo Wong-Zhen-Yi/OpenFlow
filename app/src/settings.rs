@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -115,6 +115,17 @@ impl Settings {
     pub fn model_name(&self) -> &'static str {
         MODELS.iter().find(|(key, _)| *key == self.model).map_or("Small", |(_, name)| name)
     }
+}
+
+/// Per-user data under `base` (`LOCALAPPDATA` on Windows). The first launch after the rename moves an
+/// existing `Local Dictation` folder to `OpenFlow`, so settings, history and models stay put.
+pub fn data_dir(base: &Path) -> PathBuf {
+    let current = base.join("OpenFlow");
+    let previous = base.join("Local Dictation");
+    if !current.exists() && previous.is_dir() && fs::rename(&previous, &current).is_err() && !current.exists() {
+        return previous;
+    }
+    current
 }
 
 /// Load the settings in `directory`. A missing or unreadable file gives the defaults.

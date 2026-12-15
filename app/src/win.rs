@@ -35,7 +35,7 @@ pub fn instance() -> *mut c_void {
 }
 
 pub fn error_box(text: &str) {
-    let (text, title) = (wide(text), wide("Whisper flow"));
+    let (text, title) = (wide(text), wide("OpenFlow"));
     // SAFETY: both strings are null-terminated and outlive the call.
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
 }

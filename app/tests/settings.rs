@@ -1,4 +1,4 @@
-use whisper_flow::settings::{Settings, load, save};
+use openflow::settings::{Settings, data_dir, load, save};
 
 #[test]
 fn missing_file_gives_defaults() {
@@ -71,4 +71,20 @@ fn saved_settings_load_back_with_python_field_names() {
     assert!(text.contains("\"ctrl_windows_hold\": true"));
     assert!(text.contains("Café"));
     assert!(!dir.path().join("settings.tmp").exists());
+}
+
+#[test]
+fn data_dir_moves_local_dictation_once() {
+    let base = tempfile::tempdir().unwrap();
+    assert_eq!(data_dir(base.path()), base.path().join("OpenFlow"));
+    let previous = base.path().join("Local Dictation");
+    std::fs::create_dir(&previous).unwrap();
+    std::fs::write(previous.join("settings.json"), b"{}").unwrap();
+    let current = data_dir(base.path());
+    assert_eq!(current, base.path().join("OpenFlow"));
+    assert!(current.join("settings.json").is_file());
+    assert!(!previous.exists());
+    std::fs::create_dir(&previous).unwrap();
+    assert_eq!(data_dir(base.path()), current);
+    assert!(previous.is_dir());
 }

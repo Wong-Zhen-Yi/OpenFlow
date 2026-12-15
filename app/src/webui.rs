@@ -82,8 +82,8 @@ pub fn open(data: &Path, on_message: impl Fn(String) + 'static) -> Result<(), St
         }
         return Ok(());
     }
-    let class = wide("WhisperFlowWindow");
-    let title = wide("Whisper flow");
+    let class = wide("OpenFlowWindow");
+    let title = wide("OpenFlow");
     // SAFETY: strings outlive the calls; the window procedure is a plain function.
     let window = unsafe {
         if !REGISTERED.get() {

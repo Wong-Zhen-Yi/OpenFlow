@@ -1,16 +1,16 @@
 [package]
-name = "whisper-flow"
+name = "openflow"
 version = "2.0.0"
 edition = "2024"
-description = "Whisper flow: Windows dictation transcribed by Whisper on this PC"
+description = "OpenFlow: Windows dictation transcribed by Whisper on this PC"
 publish = false
 
 [lib]
-name = "whisper_flow"
+name = "openflow"
 path = "src/lib.rs"
 
 [[bin]]
-name = "whisper-flow"
+name = "openflow"
 path = "src/main.rs"
 
 [dependencies]

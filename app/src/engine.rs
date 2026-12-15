@@ -1,4 +1,4 @@
-//! Transcription on this PC. Whisper runs in a Python process (`local_dictation/worker.py --stdio`) that
+//! Transcription on this PC. Whisper runs in a Python process (`openflow/worker.py --stdio`) that
 //! starts when a recording starts, so the model loads while the user is still speaking, and that the app
 //! stops after the idle time the user chose, so the model's memory is only held around dictations.
 //!
@@ -24,7 +24,9 @@ use serde_json::{Value, json};
 
 use crate::settings::Settings;
 
-const READY_MARKER: &str = ".venv/.local-dictation-ready";
+const READY_MARKER: &str = ".venv/.openflow-ready";
+/// Written before the rename. Matching `uv.lock` still means the environment is current.
+const PREVIOUS_READY_MARKER: &str = ".venv/.local-dictation-ready";
 const PYTHON: &str = ".venv/Scripts/python.exe";
 const MAX_REPLY: u64 = 64 << 20;
 /// Start the Whisper log afresh past this size.
@@ -126,7 +128,7 @@ pub struct Transcription {
 /// Where the Python environment lives and how to install it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Setup {
-    /// The repository holding `local_dictation` and its `uv.lock`.
+    /// The repository holding `openflow` and its `uv.lock`.
     pub repo: PathBuf,
     pub uv: Option<PathBuf>,
     /// Install the NVIDIA libraries too.
@@ -142,7 +144,10 @@ impl Setup {
     pub fn ready(&self) -> Option<PathBuf> {
         let python = self.repo.join(PYTHON);
         let lock = fs::read(self.repo.join("uv.lock")).ok()?;
-        (python.is_file() && fs::read(self.repo.join(READY_MARKER)).is_ok_and(|ready| ready == lock)).then_some(python)
+        let marked = [READY_MARKER, PREVIOUS_READY_MARKER]
+            .iter()
+            .any(|marker| fs::read(self.repo.join(marker)).is_ok_and(|ready| ready == lock));
+        (python.is_file() && marked).then_some(python)
     }
 }
 
@@ -260,8 +265,7 @@ pub fn parse_frame(reply: &[u8]) -> Result<Frame, Error> {
 
 /// The worker in its persistent mode, loading `settings`' model as it starts.
 pub fn worker_command(python: &Path, repo: &Path, settings: &Settings) -> Command {
-    let mut command =
-        Command::new(python, &["-m", "local_dictation.worker", "--stdio", &settings.model, &settings.device]);
+    let mut command = Command::new(python, &["-m", "openflow.worker", "--stdio", &settings.model, &settings.device]);
     command.cwd = Some(repo.to_path_buf());
     command
 }
@@ -273,10 +277,10 @@ pub fn prepare(setup: &Setup, runner: &dyn Runner, cancel: &AtomicBool) -> Resul
         return Ok(python);
     }
     let lock = fs::read(setup.repo.join("uv.lock")).map_err(|_| {
-        Error::Failed(format!("Transcription needs the Whisper flow repository at {}.", setup.repo.display()))
+        Error::Failed(format!("Transcription needs the OpenFlow repository at {}.", setup.repo.display()))
     })?;
     let Some(uv) = &setup.uv else {
-        return Err(Error::Failed("Transcription needs setup. Install uv, then run Start Local Dictation.cmd.".into()));
+        return Err(Error::Failed("Transcription needs setup. Install uv, then run Start OpenFlow.cmd.".into()));
     };
     let mut args = vec!["sync", "--locked"];
     if setup.nvidia {

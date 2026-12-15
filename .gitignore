@@ -3,5 +3,6 @@ __pycache__/
 *.py[cod]
 .ruff_cache/
 build/
+/OpenFlow.exe
 /Whisper flow.exe
 app/target/
