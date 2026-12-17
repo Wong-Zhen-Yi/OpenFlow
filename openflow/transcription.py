@@ -1,8 +1,10 @@
 import logging
 import os
+import shutil
 import struct
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import av
 import numpy as np
@@ -20,8 +22,9 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 
 class Transcriber:
-    def __init__(self, cache):
+    def __init__(self, cache, on_model_status=None):
         self.cache = cache
+        self.on_model_status = on_model_status or (lambda _: None)
         self.model = None
         self.settings_key = None
         self.device = None
@@ -63,7 +66,7 @@ class Transcriber:
         return ctranslate2.get_cuda_device_count() > 0
 
     def load(self, model_name, preference):
-        from faster_whisper import WhisperModel, download_model
+        from faster_whisper import download_model
 
         key = (model_name, preference)
         if self.model is not None and self.settings_key == key:
@@ -74,11 +77,66 @@ class Transcriber:
         self.device = None
         self.precision = None
         model_path = self.cache / model_name
-        required = ["config.json", "model.bin", "tokenizer.json"]
-        if not all((model_path / filename).is_file() for filename in required) or not (
-            (model_path / "vocabulary.txt").is_file() or (model_path / "vocabulary.json").is_file()
-        ):
-            download_model(model_name, output_dir=str(model_path))
+        resolved_path = model_path.resolve()
+        resolved_cache = self.cache.resolve()
+        if resolved_path == resolved_cache or not resolved_path.is_relative_to(resolved_cache):
+            raise ValueError("Invalid Whisper model path.")
+        try:
+            if not _has_model_files(model_path):
+                self.on_model_status(f"Downloading the Whisper {model_name} model…")
+                try:
+                    download_model(model_name, output_dir=str(model_path))
+                    if not _has_model_files(model_path):
+                        raise OSError("The downloaded model is incomplete.")
+                except Exception as error:
+                    LOG.exception("Whisper model download failed.")
+                    raise RuntimeError(
+                        "Could not download the Whisper model. Check your internet connection and try again."
+                    ) from error
+            try:
+                self._load_backend(model_path, preference)
+            except (MemoryError, PermissionError):
+                raise
+            except Exception:
+                # Tokenizers raises a plain Exception for a damaged tokenizer.json.
+                LOG.exception("Whisper could not open the cached model. Trying a clean download.")
+                self.on_model_status("The local Whisper model could not be opened. Downloading a fresh copy…")
+                self._repair_model(model_name, model_path, preference)
+        finally:
+            self.on_model_status("")
+        self.settings_key = key
+        return self.device
+
+    def _repair_model(self, model_name, model_path, preference):
+        from faster_whisper import download_model
+
+        try:
+            with TemporaryDirectory(prefix=".repair-", dir=model_path.parent) as temporary:
+                staging = Path(temporary)
+                fresh = staging / "fresh"
+                # Use a clean Hub cache as well, since local downloads can reuse its blobs.
+                download_model(model_name, output_dir=str(fresh), cache_dir=str(staging / "hub"))
+                if not _has_model_files(fresh):
+                    raise OSError("The replacement model is incomplete.")
+                self._load_backend(fresh, preference)
+                previous = staging / "previous"
+                model_path.rename(previous)
+                try:
+                    fresh.rename(model_path)
+                except OSError:
+                    previous.rename(model_path)
+                    raise
+        except Exception as error:
+            self.model = None
+            self.device = None
+            self.precision = None
+            LOG.exception("Whisper model repair failed.")
+            raise RuntimeError(
+                "Could not repair the local Whisper model. Check your internet connection and available disk space, then try again."
+            ) from error
+
+    def _load_backend(self, model_path, preference):
+        from faster_whisper import WhisperModel
 
         if preference == "auto":
             try:
@@ -96,8 +154,6 @@ class Transcriber:
 
         if self.model is None:
             self._load_cpu(model_path)
-        self.settings_key = key
-        return self.device
 
     def _load_cpu(self, model_path):
         from faster_whisper import WhisperModel
@@ -175,6 +231,12 @@ class Transcriber:
         return format_transcript(joiner.join(chunks), settings), self.device
 
 
+def _has_model_files(path):
+    return all((path / name).is_file() for name in ("config.json", "model.bin", "tokenizer.json")) and any(
+        (path / name).is_file() for name in ("vocabulary.txt", "vocabulary.json")
+    )
+
+
 def normalize_to_wav(source, destination):
     """Copy or convert `source` into a 16-bit mono PCM WAV at `destination` for Whisper and history."""
     source = Path(source)
@@ -186,8 +248,10 @@ def normalize_to_wav(source, destination):
         raise ValueError("The selected file could not be found.")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if suffix == ".wav" and _is_pcm_mono_wav(source):
-        if source.resolve() != destination.resolve():
-            destination.write_bytes(source.read_bytes())
+        if source.resolve() != destination.resolve() and not (
+            destination.exists() and source.samefile(destination)
+        ):
+            shutil.copyfile(source, destination)
         return
     _decode_to_wav(source, destination)
 
@@ -203,8 +267,10 @@ def _is_pcm_mono_wav(path):
                 return False
             name, size = struct.unpack("<4sI", chunk)
             if name == b"fmt ":
-                body = stream.read(size + (size & 1))
-                audio_format, channels, _, _, _, bits = struct.unpack("<HHIIHH", body[:16])
+                body = stream.read(16) if size >= 16 else b""
+                if len(body) < 16:
+                    return False
+                audio_format, channels, _, _, _, bits = struct.unpack("<HHIIHH", body)
                 return (audio_format, channels, bits) == (1, 1, 16)
             stream.seek(size + (size & 1), os.SEEK_CUR)
 

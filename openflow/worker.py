@@ -7,6 +7,8 @@ reply is `{"text": ..., "backend": ...}`, or `{"error": ...}`.
 Long-form requests set `"mode": "longform"` and `"save_wav": "<path>"`. The worker copies or converts the
 named media into that 16-bit mono WAV (kept for history and re-transcription), may emit progress frames
 `{"progress": {"done_seconds": N, "total_seconds": T}}`, then the final text reply.
+The worker can also emit `{"model_status": "..."}` during model setup, including before the first
+request. An empty status clears the message.
 
 `--once` reads one request from stdin, prints the reply and exits. Errors go to stderr with a non-zero
 exit code.
@@ -69,11 +71,15 @@ def open_wav(stream):
             if rate is None:
                 raise ValueError("The request audio is incomplete.")
             return rate, size // 2
-        body = stream.read(size + (size & 1))
         if name == b"fmt ":
-            audio_format, channels, rate, _, _, bits = struct.unpack("<HHIIHH", body[:16])
-            if (audio_format, channels, bits) != (1, 1, 16):
+            body = stream.read(16) if size >= 16 else b""
+            if len(body) < 16:
+                raise ValueError("The request audio is incomplete.")
+            audio_format, channels, rate, _, _, bits = struct.unpack("<HHIIHH", body)
+            if (audio_format, channels, bits) != (1, 1, 16) or rate == 0:
                 raise ValueError("The request audio must be 16-bit mono PCM.")
+            size -= len(body)
+        stream.seek(size + (size & 1), os.SEEK_CUR)
 
 
 @contextmanager
@@ -108,10 +114,10 @@ def open_request(payload):
         yield SimpleNamespace(**values), SimpleNamespace(stream=stream, sample_rate=rate, frames=frames)
 
 
-def new_transcriber():
+def new_transcriber(on_model_status=None):
     from .transcription import Transcriber
 
-    return Transcriber(cache_dir())
+    return Transcriber(cache_dir(), on_model_status)
 
 
 def transcribe_request(payload, transcriber=None, on_progress=None):
@@ -151,7 +157,12 @@ def serve_stdio(model, device):
     replies = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
-    transcriber = new_transcriber()
+    def send_reply(reply):
+        data = json.dumps(reply).encode()
+        replies.write(struct.pack("<Q", len(data)) + data)
+        replies.flush()
+
+    transcriber = new_transcriber(lambda status: send_reply({"model_status": status}))
     try:
         transcriber.load(model, device)
     except Exception:
@@ -169,19 +180,15 @@ def serve_stdio(model, device):
             return
         try:
             def progress(done_seconds, total_seconds):
-                data = json.dumps({
+                send_reply({
                     "progress": {"done_seconds": done_seconds, "total_seconds": total_seconds},
-                }).encode()
-                replies.write(struct.pack("<Q", len(data)) + data)
-                replies.flush()
+                })
 
             reply = transcribe_request(payload, transcriber, progress)
         except Exception as error:
             LOG.exception("Dictation request failed.")
             reply = {"error": str(error) or type(error).__name__}
-        data = json.dumps(reply).encode()
-        replies.write(struct.pack("<Q", len(data)) + data)
-        replies.flush()
+        send_reply(reply)
 
 
 def main():

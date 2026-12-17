@@ -36,6 +36,7 @@ pub enum Event {
     Recorded(Result<Recorded, String>),
     Transcribed(TranscriptionJob, Result<Transcription, engine::Error>),
     Progress(Progress),
+    ModelStatus(String),
     StoredAudio {
         id: i64,
         audio: Option<PathBuf>,
@@ -161,6 +162,7 @@ pub struct App {
     started: Instant,
     /// Whisper in its own process, shared with the transcription threads.
     engine: Arc<Mutex<Engine>>,
+    model_status: String,
     backend: String,
     latest: String,
     pending_paste: Option<(String, Instant)>,
@@ -217,7 +219,11 @@ impl App {
             capture: None,
             cancel: Arc::new(AtomicBool::new(false)),
             started: Instant::now(),
-            engine: Arc::new(Mutex::new(Engine::new(Some(data.join("whisper.log"))))),
+            engine: Arc::new(Mutex::new(
+                Engine::new(Some(data.join("whisper.log")))
+                    .with_model_status(|status| post_event(Event::ModelStatus(status))),
+            )),
+            model_status: String::new(),
             backend: String::new(),
             latest: String::new(),
             pending_paste: None,
@@ -1110,6 +1116,7 @@ impl App {
     fn set_phase(&mut self, phase: Phase) {
         self.phase = phase;
         if phase == Phase::Ready {
+            self.model_status.clear();
             self.timer_stop(TIMER_TICK);
             if self.typing.is_none() {
                 self.overlay.hide();
@@ -1206,6 +1213,7 @@ impl App {
             "title": title,
             "details": details,
             "status": status,
+            "modelStatus": self.model_status,
         }));
     }
 
@@ -1447,6 +1455,12 @@ impl App {
             Event::Recorded(result) => self.on_recorded(result),
             Event::Transcribed(job, result) => self.on_transcribed(job, result),
             Event::Progress(progress) => self.on_progress(progress),
+            Event::ModelStatus(status) => {
+                if self.phase != Phase::Ready && !self.cancel.load(Ordering::SeqCst) {
+                    self.model_status = status;
+                    self.send_state(None);
+                }
+            }
             Event::StoredAudio { id, audio, session } => self.on_stored_audio(id, audio, session),
             Event::Saved { copied, inserted, typing_error, saved } => {
                 if saved {

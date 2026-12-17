@@ -374,7 +374,7 @@ function setTranscript(el, text) {
 const state = {
   phase: "ready", activity: "dictation", latest: "", rows: [], selected: null, levels: [],
   longformFile: "", longformText: "", sessionId: null, sessionLabel: "", sessionClock: "00:00",
-  saving: false, progressTitle: false, retention: 30,
+  saving: false, progressTitle: false, modelStatus: "", retention: 30,
   inputDevices: [], outputDevices: [], selectedMics: [], selectedOutputs: [], inputAuto: true, outputAuto: true,
 };
 
@@ -462,8 +462,13 @@ function renderLongform() {
   if (transcribing) [...sessionWave.children].forEach((bar) => { bar.style.height = ""; });
   if (sessionRecording) {
     $("longform-title").textContent = state.sessionClock || "00:00";
-    $("longform-details").textContent = "Text appears here as you go. Stop keeps the recording so you can play it.";
+    $("longform-details").textContent = state.modelStatus ||
+      "Text appears here as you go. Stop keeps the recording so you can play it.";
     $("longform-status").textContent = "Recording";
+  } else if (state.modelStatus && transcribing) {
+    $("longform-title").textContent = "Setting up Whisper";
+    $("longform-details").textContent = state.modelStatus;
+    $("longform-status").textContent = "Setting up";
   } else if (state.saving) {
     $("longform-title").textContent = "Saving recording";
     $("longform-details").textContent = "You can transcribe it when saving finishes, or later from History.";
@@ -683,6 +688,7 @@ window.receive = (message) => {
     case "state": {
       state.phase = message.phase;
       state.activity = message.activity || "dictation";
+      state.modelStatus = message.modelStatus || "";
       state.saving = Boolean(message.saving);
       if ("sessionId" in message) state.sessionId = message.sessionId;
       state.sessionLabel = message.sessionLabel || "";
@@ -691,7 +697,9 @@ window.receive = (message) => {
       if (dictationOwns) {
         $("status").textContent = message.status;
         $("state-title").textContent = message.title;
-        $("state-details").textContent = message.details;
+        $("state-details").textContent = state.modelStatus && message.phase === "recording"
+          ? `${message.details} ${state.modelStatus}`
+          : state.modelStatus || message.details;
         $("record").textContent = message.phase === "recording" ? "Stop & transcribe" : "Start dictation";
         $("record").disabled = message.phase === "processing";
         $("cancel").hidden = message.phase === "ready";

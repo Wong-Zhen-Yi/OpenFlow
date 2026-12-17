@@ -259,6 +259,35 @@ fn engine_forwards_progress_frames_before_the_final_reply() {
 }
 
 #[test]
+fn engine_reports_model_setup_before_the_first_request() {
+    let Some(python) = python() else {
+        return eprintln!("skipped: no repository Python");
+    };
+    let script = format!(
+        "{}\n{STAND_IN}",
+        r#"
+import struct, sys
+status = b'{"model_status": "Downloading Whisper"}'
+sys.stdout.buffer.write(struct.pack("<Q", len(status)) + status)
+sys.stdout.buffer.flush()
+"#
+    );
+    static STATUS: std::sync::Mutex<Option<std::sync::mpsc::Sender<String>>> = std::sync::Mutex::new(None);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *STATUS.lock().unwrap() = Some(sender);
+    let launch = Command::new(&python, &["-c", &script]);
+    let mut engine = Engine::new(None).with_model_status(|status| {
+        if let Some(sender) = STATUS.lock().unwrap().take() {
+            sender.send(status).unwrap();
+        }
+    });
+    engine.start(&launch).unwrap();
+    assert_eq!(receiver.recv_timeout(Duration::from_secs(10)).unwrap(), "Downloading Whisper");
+    let reply = engine.transcribe(b"hello".to_vec(), &launch, Duration::from_secs(10), &AtomicBool::new(false));
+    assert_eq!(reply.unwrap().text, "5");
+}
+
+#[test]
 fn engine_stops_its_process_on_cancel_and_timeout() {
     let Some(python) = python() else {
         return eprintln!("skipped: no repository Python");

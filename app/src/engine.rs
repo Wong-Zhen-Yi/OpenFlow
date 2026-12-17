@@ -6,7 +6,7 @@
 //! header line naming the 16-bit mono WAV file in `audio`; Whisper streams the file from disk, so a long
 //! dictation never sits in memory). Long-form requests also set `"mode": "longform"` and `"save_wav"` so
 //! the worker normalizes imported media into a WAV kept for history. Each reply is a frame on its stdout
-//! holding either progress (`{"progress": {"done_seconds": N, "total_seconds": T}}`), a final
+//! holding model setup status, progress (`{"progress": {"done_seconds": N, "total_seconds": T}}`), a final
 //! `{"text": ..., "backend": ...}`, or `{"error": ...}`. Closing stdin ends the worker.
 
 use std::env;
@@ -236,6 +236,7 @@ pub struct Progress {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
+    ModelStatus(String),
     Progress(Progress),
     Done(Transcription),
 }
@@ -243,7 +244,9 @@ pub enum Frame {
 pub fn parse_reply(reply: &[u8]) -> Result<Transcription, Error> {
     match parse_frame(reply)? {
         Frame::Done(transcription) => Ok(transcription),
-        Frame::Progress(_) => Err(Error::Failed("Whisper sent progress instead of a final reply.".into())),
+        Frame::Progress(_) | Frame::ModelStatus(_) => {
+            Err(Error::Failed("Whisper sent progress instead of a final reply.".into()))
+        }
     }
 }
 
@@ -252,6 +255,9 @@ pub fn parse_frame(reply: &[u8]) -> Result<Frame, Error> {
     let reply: Value = serde_json::from_slice(reply).map_err(|_| unreadable())?;
     if let Some(error) = reply.get("error").and_then(Value::as_str) {
         return Err(Error::Failed(error.to_string()));
+    }
+    if let Some(status) = reply.get("model_status").and_then(Value::as_str) {
+        return Ok(Frame::ModelStatus(status.to_string()));
     }
     if let Some(progress) = reply.get("progress") {
         let done_seconds = progress.get("done_seconds").and_then(Value::as_f64).ok_or_else(unreadable)?;
@@ -308,6 +314,7 @@ pub fn prepare(setup: &Setup, runner: &dyn Runner, cancel: &AtomicBool) -> Resul
 /// The persistent worker process, when one is running.
 pub struct Engine {
     log: Option<PathBuf>,
+    model_status: Option<fn(String)>,
     /// Where the current worker's output starts in the log.
     log_start: u64,
     worker: Option<Worker>,
@@ -317,7 +324,7 @@ struct Worker {
     child: Child,
     /// Requests for the writer thread; dropping it closes the worker's stdin.
     requests: Sender<Vec<u8>>,
-    replies: Receiver<io::Result<Vec<u8>>>,
+    replies: Receiver<Result<Frame, Error>>,
     /// Declared last so the process tree is killed after the pipes are released.
     tree: ProcessTree,
 }
@@ -325,7 +332,12 @@ struct Worker {
 impl Engine {
     /// `log` receives the worker's stderr.
     pub fn new(log: Option<PathBuf>) -> Engine {
-        Engine { log, log_start: 0, worker: None }
+        Engine { log, model_status: None, log_start: 0, worker: None }
+    }
+
+    pub fn with_model_status(mut self, callback: fn(String)) -> Self {
+        self.model_status = Some(callback);
+        self
     }
 
     pub fn running(&mut self) -> bool {
@@ -366,12 +378,20 @@ impl Engine {
             }
         });
         let (sender, replies) = mpsc::channel();
+        let model_status = self.model_status;
         thread::spawn(move || {
-            loop {
-                let reply = read_frame(&mut stdout);
-                let failed = reply.is_err();
-                if sender.send(reply).is_err() || failed {
-                    return;
+            while let Ok(reply) = read_frame(&mut stdout) {
+                match parse_frame(&reply) {
+                    Ok(Frame::ModelStatus(status)) => {
+                        if let Some(callback) = model_status {
+                            callback(status);
+                        }
+                    }
+                    reply => {
+                        if sender.send(reply).is_err() {
+                            return;
+                        }
+                    }
                 }
             }
         });
@@ -415,11 +435,11 @@ impl Engine {
         loop {
             let worker = self.worker.as_mut().expect("running until stopped");
             match worker.replies.recv_timeout(Duration::from_millis(50)) {
-                Ok(Ok(reply)) => match parse_frame(&reply)? {
-                    Frame::Done(transcription) => return Ok(transcription),
-                    Frame::Progress(progress) => on_progress(progress),
-                },
-                Ok(Err(_)) | Err(RecvTimeoutError::Disconnected) => {
+                Ok(Ok(Frame::Done(transcription))) => return Ok(transcription),
+                Ok(Ok(Frame::Progress(progress))) => on_progress(progress),
+                Ok(Ok(Frame::ModelStatus(_))) => unreachable!("the reader handles setup status"),
+                Ok(Err(error)) => return Err(error),
+                Err(RecvTimeoutError::Disconnected) => {
                     self.stop();
                     return Err(self.stopped());
                 }
