@@ -6,6 +6,8 @@ OpenFlow is a Windows voice-typing app powered by Whisper. Everything runs on th
 
 Double-click **Start OpenFlow.cmd** in the repository folder, or type **openflow** in a terminal. On a new PC it builds **OpenFlow.exe** with [Rust](https://rustup.rs) and installs Python with the locked Whisper dependencies through [uv](https://docs.astral.sh/uv/getting-started/installation/). NVIDIA acceleration is installed when `nvidia-smi.exe` is available. After that you can open **OpenFlow.exe** directly, or type **openflow** again. If OpenFlow is already running, **openflow** brings its window forward and returns the prompt. Windows x64 and the Microsoft Edge WebView2 Runtime, which ships with Windows 11, are required.
 
+Upgrading from Whisper flow? Run **Start OpenFlow.cmd** once to refresh the old executable used by existing shortcuts. The previous **flow** terminal command also opens OpenFlow.
+
 1. Click into the text field where you want to type.
 2. Hold **Mouse 4** (the first side button, usually Back) or **Ctrl + Windows** to speak, then release to transcribe. For hands-free dictation, press **Ctrl + F8** to start and again to finish. Press **Esc** to cancel.
 3. If you switch windows before the transcript is ready, press **Ctrl + V** where you want it. Some apps, including apps running as administrator, need a manual paste.

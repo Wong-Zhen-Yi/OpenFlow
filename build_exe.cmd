@@ -11,7 +11,16 @@ if errorlevel 1 (
     if "%~1"=="--start" goto prebuilt
     exit /b 1
 )
-if exist "%TARGET%" (
+rem Old Start menu shortcuts still launch this file. Only refresh a recognized app build.
+set "LEGACY="
+if exist "Whisper flow.exe" (
+    fc /b "%BUILT%" "Whisper flow.exe" >nul 2>&1
+    if errorlevel 1 (
+        powershell.exe -NoProfile -Command "$file = Get-Item -LiteralPath 'Whisper flow.exe'; if ($file.LinkType -or $file.VersionInfo.OriginalFilename -notin 'whisper-flow.exe','openflow.exe') { exit 1 }"
+        if not errorlevel 1 set "LEGACY=Whisper flow.exe"
+    )
+)
+if not defined LEGACY if exist "%TARGET%" (
     fc /b "%BUILT%" "%TARGET%" >nul 2>&1
     if not errorlevel 1 goto current
 )
@@ -22,6 +31,10 @@ set "QUIT=%ERRORLEVEL%"
 if not "%QUIT%"=="0" if not "%QUIT%"=="2" goto busy
 copy /y "%BUILT%" "%TARGET%" >nul || exit /b 1
 echo Built "%TARGET%"
+if defined LEGACY (
+    copy /y "%BUILT%" "%LEGACY%" >nul || exit /b 1
+    echo Updated "%LEGACY%" for existing shortcuts.
+)
 if "%~1"=="--start" goto setup
 if "%QUIT%"=="2" start "" "%TARGET%"
 exit /b 0

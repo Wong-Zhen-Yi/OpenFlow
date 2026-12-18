@@ -12,14 +12,11 @@ if errorlevel 1 (
     >>"%SHIM%" echo call "%~f0" %%*
     >>"%SHIM%" echo exit /b %%ERRORLEVEL%%
 )
-rem Drop the shim from before the rename when it points at this repository.
-set "OLD=%BIN%\flow.cmd"
-findstr /L /C:"%~dp0flow.cmd" "%OLD%" >nul 2>&1
-if not errorlevel 1 del "%OLD%"
 
-if not exist "%~dp0OpenFlow.exe" (
-    call "%~dp0build_exe.cmd" --start
-    exit /b %ERRORLEVEL%
-)
-start "" "%~dp0OpenFlow.exe"
+if not exist "%~dp0OpenFlow.exe" goto build
+start "" "%~dp0OpenFlow.exe" || exit /b 1
 exit /b 0
+
+:build
+call "%~dp0build_exe.cmd" --start
+exit /b %ERRORLEVEL%
